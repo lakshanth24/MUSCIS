@@ -36,6 +36,7 @@ fn main() -> Result<(), slint::PlatformError> {
             position_s: 0.0,
             liked: HashSet::new(),
             history: Vec::new(),
+            pass_start: 0,
             config: config.clone(),
             rng: seed,
         }),

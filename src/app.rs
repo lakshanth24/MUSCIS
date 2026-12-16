@@ -20,6 +20,8 @@ pub struct State {
     pub position_s: f32,
     pub liked: HashSet<i32>,
     pub history: Vec<usize>,
+    /// History index where the current Repeat Off shuffle pass began.
+    pub pass_start: usize,
     pub config: AppConfig,
     pub rng: u64,
 }
@@ -70,12 +72,12 @@ impl State {
                 }
             }
             ShuffleMode::Standard | ShuffleMode::TamilSmart => {
-                // Repeat Off: every track in the history counts as played, so the
-                // run ends once the pool is exhausted.
+                // Repeat Off: every track played since `pass_start` counts, so the
+                // pass ends once the pool is exhausted.
                 let window = if wrap {
                     pool.len().saturating_sub(1).min(25)
                 } else {
-                    self.history.len()
+                    self.history.len().saturating_sub(self.pass_start)
                 };
                 let recent: HashSet<usize> =
                     self.history.iter().rev().take(window).copied().collect();
@@ -102,12 +104,11 @@ impl State {
         if self.config.shuffle != ShuffleMode::Off {
             // Skip history entries outside the current pool (e.g. non-Tamil
             // tracks under Smart Shuffle) so stepping back keeps the mode.
-            while let Some(i) = self.history.pop() {
-                if pool.contains(&i) {
-                    return Some(i);
-                }
+            let pos = self.history.iter().rposition(|i| pool.contains(i))?;
+            if pos < self.pass_start {
+                self.pass_start -= 1;
             }
-            return None;
+            return Some(self.history.remove(pos));
         }
         let pos = self
             .current
@@ -271,6 +272,7 @@ impl App {
                 s.history.push(prev);
                 if s.history.len() > 200 {
                     s.history.remove(0);
+                    s.pass_start = s.pass_start.saturating_sub(1);
                 }
             }
             s.current = Some(index);
@@ -315,7 +317,7 @@ impl App {
                 let mut s = self.state.borrow_mut();
                 s.position_s = 0.0;
                 // The Repeat Off shuffle pass is complete; the next start begins a fresh one.
-                s.history.clear();
+                s.pass_start = s.history.len();
                 drop(s);
                 self.set_playing(false);
                 self.sync_player();
@@ -347,6 +349,7 @@ mod tests {
             position_s: 0.0,
             liked: HashSet::new(),
             history: Vec::new(),
+            pass_start: 0,
             config: AppConfig {
                 shuffle,
                 ..AppConfig::default()
@@ -384,6 +387,27 @@ mod tests {
         assert_eq!(s.take_prev(), Some(3));
         assert_eq!(s.take_prev(), Some(7));
         assert_eq!(s.take_prev(), None);
+    }
+
+    #[test]
+    fn new_shuffle_pass_after_previous_one_ended() {
+        let mut s = state(ShuffleMode::Standard);
+        s.history = (1..s.library.len()).collect();
+        assert_eq!(s.pick_next(false), None);
+        s.pass_start = s.history.len();
+        assert!(s.pick_next(false).is_some());
+        assert_eq!(s.history.len(), s.library.len() - 1);
+    }
+
+    #[test]
+    fn filtered_previous_keeps_hidden_history() {
+        let mut s = state(ShuffleMode::Standard);
+        s.history = vec![4, 9];
+        s.visible = vec![0, 4];
+        assert_eq!(s.take_prev(), Some(4));
+        assert_eq!(s.history, vec![9]);
+        assert_eq!(s.take_prev(), None);
+        assert_eq!(s.history, vec![9]);
     }
 
     #[test]

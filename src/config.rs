@@ -117,7 +117,7 @@ impl AppConfig {
             fs::create_dir_all(dir)?;
         }
         let json = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
-        let tmp = path.with_extension("json.tmp");
+        let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
         fs::write(&tmp, json)?;
         fs::rename(&tmp, path)
     }

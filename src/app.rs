@@ -88,6 +88,10 @@ impl State {
                     .collect();
                 let choices = match (fresh.is_empty(), wrap) {
                     (false, _) => fresh,
+                    (true, true) if pool.len() > 1 => pool
+                        .into_iter()
+                        .filter(|i| Some(*i) != self.current)
+                        .collect(),
                     (true, true) => pool,
                     (true, false) => return None,
                 };
@@ -397,6 +401,15 @@ mod tests {
         s.pass_start = s.history.len();
         assert!(s.pick_next(false).is_some());
         assert_eq!(s.history.len(), s.library.len() - 1);
+    }
+
+    #[test]
+    fn next_never_repeats_current_when_history_covers_pool() {
+        let mut s = state(ShuffleMode::Standard);
+        s.history = (1..s.library.len()).collect();
+        for _ in 0..50 {
+            assert_ne!(s.pick_next(true), Some(0));
+        }
     }
 
     #[test]

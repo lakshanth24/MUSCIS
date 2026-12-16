@@ -19,6 +19,13 @@ export component AppWindow inherits Window {
     default-font-family: Theme.font-latin;
     forward-focus: keys;
 
+    // Pull focus off the search field so keys reach the shortcut handler (Escape closes Settings).
+    changed show-settings => {
+        if (self.show-settings) {
+            keys.focus();
+        }
+    }
+
     in property <[TrackRow]> tracks;
     in property <[TrackRow]> queue;
     in property <[PlatformStatus]> platforms;

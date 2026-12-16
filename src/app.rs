@@ -98,10 +98,17 @@ impl State {
     /// Shuffle modes step back through playback history (consuming it);
     /// Shuffle Off steps back in list order.
     pub fn take_prev(&mut self) -> Option<usize> {
-        if self.config.shuffle != ShuffleMode::Off {
-            return self.history.pop();
-        }
         let pool = self.candidates();
+        if self.config.shuffle != ShuffleMode::Off {
+            // Skip history entries outside the current pool (e.g. non-Tamil
+            // tracks under Smart Shuffle) so stepping back keeps the mode.
+            while let Some(i) = self.history.pop() {
+                if pool.contains(&i) {
+                    return Some(i);
+                }
+            }
+            return None;
+        }
         let pos = self
             .current
             .and_then(|c| pool.iter().position(|&i| i == c))?;
@@ -305,7 +312,11 @@ impl App {
         match next {
             Some(i) => self.play_index(i),
             None => {
-                self.state.borrow_mut().position_s = 0.0;
+                let mut s = self.state.borrow_mut();
+                s.position_s = 0.0;
+                // The Repeat Off shuffle pass is complete; the next start begins a fresh one.
+                s.history.clear();
+                drop(s);
                 self.set_playing(false);
                 self.sync_player();
             }
@@ -373,5 +384,14 @@ mod tests {
         assert_eq!(s.take_prev(), Some(3));
         assert_eq!(s.take_prev(), Some(7));
         assert_eq!(s.take_prev(), None);
+    }
+
+    #[test]
+    fn smart_shuffle_previous_skips_non_tamil_history() {
+        let mut s = state(ShuffleMode::TamilSmart);
+        let tamil = s.library.iter().position(|t| t.is_tamil).unwrap();
+        let other = s.library.iter().position(|t| !t.is_tamil).unwrap();
+        s.history = vec![tamil, other];
+        assert_eq!(s.take_prev(), Some(tamil));
     }
 }

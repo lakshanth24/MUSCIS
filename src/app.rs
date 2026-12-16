@@ -42,11 +42,7 @@ impl State {
     }
 
     pub fn candidates(&self) -> Vec<usize> {
-        let pool: Vec<usize> = if self.visible.is_empty() {
-            (0..self.library.len()).collect()
-        } else {
-            self.visible.clone()
-        };
+        let pool = self.visible.clone();
         match self.config.shuffle {
             ShuffleMode::TamilSmart => pool
                 .into_iter()
@@ -74,26 +70,37 @@ impl State {
                 }
             }
             ShuffleMode::Standard | ShuffleMode::TamilSmart => {
-                let recent: HashSet<usize> = self
-                    .history
-                    .iter()
-                    .rev()
-                    .take(pool.len().saturating_sub(1).min(25))
-                    .copied()
-                    .collect();
+                // Repeat Off: every track in the history counts as played, so the
+                // run ends once the pool is exhausted.
+                let window = if wrap {
+                    pool.len().saturating_sub(1).min(25)
+                } else {
+                    self.history.len()
+                };
+                let recent: HashSet<usize> =
+                    self.history.iter().rev().take(window).copied().collect();
                 let fresh: Vec<usize> = pool
                     .iter()
                     .copied()
                     .filter(|i| Some(*i) != self.current && !recent.contains(i))
                     .collect();
-                let choices = if fresh.is_empty() { pool } else { fresh };
+                let choices = match (fresh.is_empty(), wrap) {
+                    (false, _) => fresh,
+                    (true, true) => pool,
+                    (true, false) => return None,
+                };
                 let k = self.next_random(choices.len());
                 Some(choices[k])
             }
         }
     }
 
-    pub fn pick_prev(&self) -> Option<usize> {
+    /// Shuffle modes step back through playback history (consuming it);
+    /// Shuffle Off steps back in list order.
+    pub fn take_prev(&mut self) -> Option<usize> {
+        if self.config.shuffle != ShuffleMode::Off {
+            return self.history.pop();
+        }
         let pool = self.candidates();
         let pos = self
             .current
@@ -243,9 +250,17 @@ impl App {
     }
 
     pub fn play_index(self: &Rc<Self>, index: usize) {
+        self.play(index, true);
+    }
+
+    pub fn play_previous(self: &Rc<Self>, index: usize) {
+        self.play(index, false);
+    }
+
+    fn play(self: &Rc<Self>, index: usize, record_history: bool) {
         {
             let mut s = self.state.borrow_mut();
-            if let Some(prev) = s.current {
+            if let Some(prev) = s.current.filter(|_| record_history) {
                 s.history.push(prev);
                 if s.history.len() > 200 {
                     s.history.remove(0);
@@ -302,5 +317,61 @@ impl App {
         if let Err(e) = cfg.save_to(&AppConfig::default_path()) {
             eprintln!("failed to save config: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::demo_tracks;
+
+    fn state(shuffle: ShuffleMode) -> State {
+        let library = demo_tracks();
+        let visible = (0..library.len()).collect();
+        State {
+            library,
+            visible,
+            current: Some(0),
+            playing: true,
+            position_s: 0.0,
+            liked: HashSet::new(),
+            history: Vec::new(),
+            config: AppConfig {
+                shuffle,
+                ..AppConfig::default()
+            },
+            rng: 0x9E37_79B9_7F4A_7C15,
+        }
+    }
+
+    #[test]
+    fn empty_filter_yields_no_candidates() {
+        let mut s = state(ShuffleMode::Standard);
+        s.visible.clear();
+        assert!(s.candidates().is_empty());
+        assert_eq!(s.pick_next(true), None);
+    }
+
+    #[test]
+    fn shuffle_with_repeat_off_stops_after_every_track() {
+        let mut s = state(ShuffleMode::Standard);
+        let mut played = HashSet::from([0]);
+        while let Some(i) = s.pick_next(false) {
+            assert!(played.insert(i), "track {i} repeated");
+            if let Some(c) = s.current {
+                s.history.push(c);
+            }
+            s.current = Some(i);
+        }
+        assert_eq!(played.len(), s.library.len());
+    }
+
+    #[test]
+    fn shuffle_previous_follows_history() {
+        let mut s = state(ShuffleMode::Standard);
+        s.history = vec![7, 3];
+        assert_eq!(s.take_prev(), Some(3));
+        assert_eq!(s.take_prev(), Some(7));
+        assert_eq!(s.take_prev(), None);
     }
 }

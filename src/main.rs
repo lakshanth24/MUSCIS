@@ -130,9 +130,9 @@ fn main() -> Result<(), slint::PlatformError> {
             a.sync_player();
             return;
         }
-        let prev = a.state.borrow().pick_prev();
+        let prev = a.state.borrow_mut().take_prev();
         if let Some(i) = prev {
-            a.play_index(i);
+            a.play_previous(i);
         }
     });
 

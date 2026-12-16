@@ -1,0 +1,106 @@
+import { Theme } from "../theme.slint";
+import { Icon, IconButton } from "icons.slint";
+import { Pill } from "widgets.slint";
+
+export component Topbar inherits Rectangle {
+    in-out property <string> search-text;
+    in-out property <bool> tamil-filter;
+    callback search-edited(string);
+    callback tamil-filter-toggled(bool);
+    callback open-settings;
+    callback escape-pressed;
+
+    public function focus-search() {
+        input.focus();
+        input.select-all();
+    }
+
+    height: 64px;
+    background: Theme.bg-primary;
+
+    HorizontalLayout {
+        padding-left: 24px;
+        padding-right: 20px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            max-width: 480px;
+
+            Rectangle {
+                height: 38px;
+                border-radius: 19px;
+                background: input.has-focus ? Theme.bg-hover : Theme.bg-surface;
+                border-width: 1px;
+                border-color: input.has-focus ? Theme.text-secondary : Theme.border-subtle;
+
+                Icon {
+                    x: 14px;
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 16px;
+                    name: "search";
+                    color: Theme.text-secondary;
+                }
+
+                Text {
+                    x: 40px;
+                    width: parent.width - 54px;
+                    height: parent.height;
+                    visible: input.text == "";
+                    text: "Search songs, artists, albums · தேடு (Ctrl+F)";
+                    font-size: Theme.font-md;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                input := TextInput {
+                    x: 40px;
+                    width: parent.width - 54px;
+                    height: parent.height;
+                    text <=> root.search-text;
+                    font-size: Theme.font-md;
+                    color: Theme.text-primary;
+                    selection-background-color: #444444;
+                    selection-foreground-color: Theme.text-primary;
+                    vertical-alignment: center;
+                    single-line: true;
+                    edited => { root.search-edited(self.text); }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) {
+                            root.escape-pressed();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Pill {
+                text: root.tamil-filter ? "தமிழ் · Tamil only" : "Tamil only";
+                active: root.tamil-filter;
+                clicked => {
+                    root.tamil-filter = !root.tamil-filter;
+                    root.tamil-filter-toggled(root.tamil-filter);
+                }
+            }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        VerticalLayout {
+            alignment: center;
+
+            IconButton {
+                icon: "settings";
+                clicked => { root.open-settings(); }
+            }
+        }
+    }
+}

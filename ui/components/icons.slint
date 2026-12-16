@@ -1,0 +1,72 @@
+import { Theme } from "../theme.slint";
+
+// Monochrome vector icons on a 24x24 grid.
+export component Icon inherits Path {
+    in property <string> name;
+    in property <color> color: Theme.text-primary;
+    in property <bool> filled: name == "play" || name == "pause" || name == "next" || name == "prev" || name == "volume" || name == "star" || name == "heart-filled";
+
+    width: 20px;
+    height: 20px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: root.filled ? root.color : transparent;
+    stroke: root.filled ? transparent : root.color;
+    stroke-width: 1.8px;
+
+    commands: root.name == "play" ? "M8 5 L19 12 L8 19 Z"
+        : root.name == "pause" ? "M6 5 L10 5 L10 19 L6 19 Z M14 5 L18 5 L18 19 L14 19 Z"
+        : root.name == "next" ? "M6 5 L15 12 L6 19 Z M16 5 L18 5 L18 19 L16 19 Z"
+        : root.name == "prev" ? "M18 5 L9 12 L18 19 Z M6 5 L8 5 L8 19 L6 19 Z"
+        : root.name == "shuffle" ? "M3 6 L7 6 L17 18 L21 18 M3 18 L7 18 L17 6 L21 6 M18 3 L21 6 L18 9 M18 15 L21 18 L18 21"
+        : root.name == "repeat" ? "M4 12 L4 8 L19 8 M16 5 L19 8 L16 11 M20 12 L20 16 L5 16 M8 19 L5 16 L8 13"
+        : root.name == "heart" || root.name == "heart-filled" ? "M12 20 C 5 14 2 11 2 7.5 C 2 5 4 3 6.5 3 C 8.5 3 10.5 4.5 12 6.5 C 13.5 4.5 15.5 3 17.5 3 C 20 3 22 5 22 7.5 C 22 11 19 14 12 20 Z"
+        : root.name == "volume" ? "M3 9 L7 9 L12 5 L12 19 L7 15 L3 15 Z M15 9 L16 9 L16 15 L15 15 Z M18 6 L19 6 L19 18 L18 18 Z"
+        : root.name == "mute" ? "M3 9 L7 9 L12 5 L12 19 L7 15 L3 15 Z M16 9 L22 15 M22 9 L16 15"
+        : root.name == "search" ? "M17 10.5 A 6.5 6.5 0 1 0 4 10.5 A 6.5 6.5 0 1 0 17 10.5 M15.2 15.2 L21 21"
+        : root.name == "settings" ? "M4 7 L20 7 M4 17 L20 17 M9 4 L9 10 M15 14 L15 20"
+        : root.name == "queue" ? "M4 6 L20 6 M4 12 L20 12 M4 18 L14 18 M17 15 L17 21 L21 18 Z"
+        : root.name == "eq" ? "M6 21 L6 11 M6 7 L6 3 M12 21 L12 15 M12 11 L12 3 M18 21 L18 13 M18 9 L18 3 M3 9 L9 9 M9 13 L15 13 M15 11 L21 11"
+        : root.name == "home" ? "M3 11 L12 4 L21 11 L21 20 L14 20 L14 14 L10 14 L10 20 L3 20 Z"
+        : root.name == "library" ? "M5 4 L5 20 M10 4 L10 20 M14 5 L19 19"
+        : root.name == "lyrics" ? "M4 6 L20 6 M4 10 L16 10 M4 14 L20 14 M4 18 L12 18"
+        : root.name == "close" ? "M6 6 L18 18 M18 6 L6 18"
+        : root.name == "plus" ? "M12 5 L12 19 M5 12 L19 12"
+        : root.name == "liked" ? "M12 20 C 5 14 2 11 2 7.5 C 2 5 4 3 6.5 3 C 8.5 3 10.5 4.5 12 6.5 C 13.5 4.5 15.5 3 17.5 3 C 20 3 22 5 22 7.5 C 22 11 19 14 12 20 Z"
+        : root.name == "folder" ? "M3 6 L9 6 L11 8 L21 8 L21 19 L3 19 Z"
+        : root.name == "star" ? "M12 2 L14 10 L22 12 L14 14 L12 22 L10 14 L2 12 L10 10 Z"
+        : "M12 12 L12 12";
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <length> icon-size: 18px;
+    callback clicked;
+
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: ta.has-hover && root.enabled ? Theme.bg-hover : transparent;
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        name: root.icon;
+        color: !root.enabled ? Theme.text-muted : (root.active || ta.has-hover) ? Theme.text-primary : Theme.text-secondary;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}

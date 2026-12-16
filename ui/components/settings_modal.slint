@@ -1,0 +1,256 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { IconButton } from "icons.slint";
+import { Toggle, MonoSlider } from "widgets.slint";
+import { PlatformStatus } from "../types.slint";
+
+component SectionTitle inherits Text {
+    font-size: Theme.font-xs;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    color: Theme.text-muted;
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> detail;
+    spacing: 16px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: root.title;
+            font-size: Theme.font-md;
+            font-weight: 600;
+            color: Theme.text-primary;
+        }
+
+        if root.detail != "": Text {
+            text: root.detail;
+            font-size: Theme.font-sm;
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+        }
+    }
+
+    @children
+}
+
+component QualityOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked;
+
+    height: 36px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.bg-hover : transparent;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 1.5px;
+                border-color: root.selected ? Theme.text-primary : Theme.text-muted;
+
+                Rectangle {
+                    visible: root.selected;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.text-primary;
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: Theme.font-md;
+            color: root.selected ? Theme.text-primary : Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component OutlineButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+
+    width: 96px;
+    height: 30px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: Theme.text-muted;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    Text {
+        text: root.text;
+        font-size: Theme.font-sm;
+        font-weight: 600;
+        color: Theme.text-primary;
+    }
+}
+
+export component SettingsModal inherits Rectangle {
+    in-out property <bool> exclusive-mode;
+    in-out property <bool> monochrome-covers;
+    in-out property <int> quality-index;
+    in property <[string]> quality-labels;
+    in-out property <float> crossfade; // fraction of 12 seconds
+    in property <[PlatformStatus]> platforms;
+    callback close;
+    callback changed;
+
+    background: #000000CC;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: min(620px, root.width - 80px);
+        height: min(660px, root.height - 60px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.bg-surface;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+
+            HorizontalLayout {
+                Text {
+                    text: "Settings";
+                    font-size: 22px;
+                    font-weight: 800;
+                    color: Theme.text-primary;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                IconButton {
+                    icon: "close";
+                    icon-size: 14px;
+                    clicked => { root.close(); }
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: 16px;
+                    padding-right: 14px;
+
+                    SectionTitle { text: "AUDIO"; }
+
+                    SettingRow {
+                        title: "Exclusive Mode (Bit-Perfect)";
+                        detail: root.exclusive-mode
+                            ? "WASAPI Exclusive · loudness normalization bypassed"
+                            : "WASAPI Shared · output goes through the Windows mixer";
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Toggle {
+                                checked <=> root.exclusive-mode;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        title: "Crossfade";
+                        detail: round(root.crossfade * 12) + " s";
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            MonoSlider {
+                                width: 180px;
+                                value <=> root.crossfade;
+                                changed => { root.changed(); }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Streaming quality";
+                        font-size: Theme.font-md;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                    }
+
+                    VerticalLayout {
+                        spacing: 2px;
+
+                        for label[i] in root.quality-labels: QualityOption {
+                            label: label;
+                            selected: i == root.quality-index;
+                            clicked => {
+                                root.quality-index = i;
+                                root.changed();
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                    SectionTitle { text: "DISPLAY"; }
+
+                    SettingRow {
+                        title: "Monochrome Cover Mode";
+                        detail: "High-contrast grayscale artwork; full color on hover";
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Toggle {
+                                checked <=> root.monochrome-covers;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                    SectionTitle { text: "ACCOUNTS"; }
+
+                    for p in root.platforms: SettingRow {
+                        title: p.name;
+                        detail: p.connected ? "Connected" : "Not connected · tokens are stored encrypted with Windows DPAPI";
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            OutlineButton {
+                                text: p.connected ? "Manage" : "Connect";
+                                enabled: p.connected;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

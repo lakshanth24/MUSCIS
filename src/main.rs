@@ -47,20 +47,37 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_tracks(ModelRc::from(app.tracks_model.clone()));
     ui.set_queue(ModelRc::from(app.queue_model.clone()));
     ui.set_platforms(ModelRc::new(VecModel::from(
-        ["Local Files", "Spotify", "YouTube Music", "Apple Music", "Gaana"]
-            .iter()
-            .enumerate()
-            .map(|(i, n)| PlatformStatus { name: (*n).into(), connected: i == 0 })
-            .collect::<Vec<_>>(),
+        [
+            "Local Files",
+            "Spotify",
+            "YouTube Music",
+            "Apple Music",
+            "Gaana",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| PlatformStatus {
+            name: (*n).into(),
+            connected: i == 0,
+        })
+        .collect::<Vec<_>>(),
     )));
     ui.set_playlists(ModelRc::new(VecModel::from(
-        ["Late Night Tamil", "Ilaiyaraaja Essentials", "Kuthu Mode", "Hi-Res Picks"]
-            .iter()
-            .map(|s| SharedString::from(*s))
-            .collect::<Vec<_>>(),
+        [
+            "Late Night Tamil",
+            "Ilaiyaraaja Essentials",
+            "Kuthu Mode",
+            "Hi-Res Picks",
+        ]
+        .iter()
+        .map(|s| SharedString::from(*s))
+        .collect::<Vec<_>>(),
     )));
     ui.set_quality_labels(ModelRc::new(VecModel::from(
-        AudioQuality::ALL.iter().map(|q| SharedString::from(q.label())).collect::<Vec<_>>(),
+        AudioQuality::ALL
+            .iter()
+            .map(|q| SharedString::from(q.label()))
+            .collect::<Vec<_>>(),
     )));
     ui.set_volume(config.volume);
     ui.set_exclusive_mode(config.exclusive_mode);

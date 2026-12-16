@@ -123,7 +123,11 @@ impl AppConfig {
     }
 
     fn sanitized(mut self) -> Self {
-        self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { 0.8 };
+        self.volume = if self.volume.is_finite() {
+            self.volume.clamp(0.0, 1.0)
+        } else {
+            0.8
+        };
         self.crossfade_secs = if self.crossfade_secs.is_finite() {
             self.crossfade_secs.clamp(0.0, 12.0)
         } else {
@@ -165,6 +169,9 @@ mod tests {
         for q in AudioQuality::ALL {
             assert_eq!(AudioQuality::from_index(q.index()), q);
         }
-        assert_eq!(AudioQuality::from_index(99), AudioQuality::AutoLosslessFirst);
+        assert_eq!(
+            AudioQuality::from_index(99),
+            AudioQuality::AutoLosslessFirst
+        );
     }
 }

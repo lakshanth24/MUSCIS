@@ -42,9 +42,16 @@ impl State {
     }
 
     pub fn candidates(&self) -> Vec<usize> {
-        let pool: Vec<usize> = if self.visible.is_empty() { (0..self.library.len()).collect() } else { self.visible.clone() };
+        let pool: Vec<usize> = if self.visible.is_empty() {
+            (0..self.library.len()).collect()
+        } else {
+            self.visible.clone()
+        };
         match self.config.shuffle {
-            ShuffleMode::TamilSmart => pool.into_iter().filter(|&i| self.library[i].is_tamil).collect(),
+            ShuffleMode::TamilSmart => pool
+                .into_iter()
+                .filter(|&i| self.library[i].is_tamil)
+                .collect(),
             _ => pool,
         }
     }
@@ -67,8 +74,18 @@ impl State {
                 }
             }
             ShuffleMode::Standard | ShuffleMode::TamilSmart => {
-                let recent: HashSet<usize> = self.history.iter().rev().take(pool.len().saturating_sub(1).min(25)).copied().collect();
-                let fresh: Vec<usize> = pool.iter().copied().filter(|i| Some(*i) != self.current && !recent.contains(i)).collect();
+                let recent: HashSet<usize> = self
+                    .history
+                    .iter()
+                    .rev()
+                    .take(pool.len().saturating_sub(1).min(25))
+                    .copied()
+                    .collect();
+                let fresh: Vec<usize> = pool
+                    .iter()
+                    .copied()
+                    .filter(|i| Some(*i) != self.current && !recent.contains(i))
+                    .collect();
                 let choices = if fresh.is_empty() { pool } else { fresh };
                 let k = self.next_random(choices.len());
                 Some(choices[k])
@@ -78,7 +95,9 @@ impl State {
 
     pub fn pick_prev(&self) -> Option<usize> {
         let pool = self.candidates();
-        let pos = self.current.and_then(|c| pool.iter().position(|&i| i == c))?;
+        let pos = self
+            .current
+            .and_then(|c| pool.iter().position(|&i| i == c))?;
         if pos > 0 {
             Some(pool[pos - 1])
         } else {
@@ -88,8 +107,16 @@ impl State {
 
     pub fn upcoming(&self) -> Vec<usize> {
         let pool = self.candidates();
-        let start = self.current.and_then(|c| pool.iter().position(|&i| i == c)).map_or(0, |p| p + 1);
-        pool.iter().cycle().skip(start).take(QUEUE_PREVIEW.min(pool.len().saturating_sub(1))).copied().collect()
+        let start = self
+            .current
+            .and_then(|c| pool.iter().position(|&i| i == c))
+            .map_or(0, |p| p + 1);
+        pool.iter()
+            .cycle()
+            .skip(start)
+            .take(QUEUE_PREVIEW.min(pool.len().saturating_sub(1)))
+            .copied()
+            .collect()
     }
 }
 
@@ -149,7 +176,11 @@ impl App {
             .collect();
         let rows: Vec<TrackRow> = s.visible.iter().map(|&i| to_row(&s.library[i])).collect();
         let tamil = s.visible.iter().filter(|&&i| s.library[i].is_tamil).count();
-        let lossless = s.visible.iter().filter(|&&i| s.library[i].lossless()).count();
+        let lossless = s
+            .visible
+            .iter()
+            .filter(|&&i| s.library[i].lossless())
+            .count();
         drop(s);
         self.tracks_model.set_vec(rows);
         ui.set_library_subheading(SharedString::from(format!(
@@ -163,7 +194,11 @@ impl App {
 
     pub fn sync_queue(&self) {
         let s = self.state.borrow();
-        let rows: Vec<TrackRow> = s.upcoming().into_iter().map(|i| to_row(&s.library[i])).collect();
+        let rows: Vec<TrackRow> = s
+            .upcoming()
+            .into_iter()
+            .map(|i| to_row(&s.library[i]))
+            .collect();
         drop(s);
         self.queue_model.set_vec(rows);
     }
@@ -231,7 +266,9 @@ impl App {
     pub fn tick(self: &Rc<Self>) {
         let finished = {
             let mut s = self.state.borrow_mut();
-            let Some(dur) = s.track().map(|t| t.duration_s as f32) else { return };
+            let Some(dur) = s.track().map(|t| t.duration_s as f32) else {
+                return;
+            };
             s.position_s += TICK.as_secs_f32();
             s.position_s >= dur
         };

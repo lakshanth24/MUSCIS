@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 pub enum VaultError {
     #[error("DPAPI encryption failed (Win32 error {0})")]
     Protect(u32),
-    #[error("DPAPI decryption failed (Win32 error {0}); vault may be corrupt or from another user")]
+    #[error(
+        "DPAPI decryption failed (Win32 error {0}); vault may be corrupt or from another user"
+    )]
     Unprotect(u32),
     #[error("vault I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -37,7 +39,10 @@ mod sys {
     };
 
     fn blob(data: &[u8]) -> CRYPT_INTEGER_BLOB {
-        CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 }
+        CRYPT_INTEGER_BLOB {
+            cbData: data.len() as u32,
+            pbData: data.as_ptr() as *mut u8,
+        }
     }
 
     /// Copies the DPAPI-allocated output and frees it with `LocalFree`.
@@ -53,10 +58,21 @@ mod sys {
     pub fn protect(plain: &[u8]) -> Result<Vec<u8>, VaultError> {
         let input = blob(plain);
         let entropy = blob(ENTROPY);
-        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
+        let mut out = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: ptr::null_mut(),
+        };
         // SAFETY: all pointers reference live buffers for the duration of the call.
         let ok = unsafe {
-            CryptProtectData(&input, ptr::null(), &entropy, ptr::null(), ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+            CryptProtectData(
+                &input,
+                ptr::null(),
+                &entropy,
+                ptr::null(),
+                ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
         };
         if ok == 0 {
             return Err(VaultError::Protect(unsafe { GetLastError() }));
@@ -67,10 +83,21 @@ mod sys {
     pub fn unprotect(cipher: &[u8]) -> Result<Vec<u8>, VaultError> {
         let input = blob(cipher);
         let entropy = blob(ENTROPY);
-        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
+        let mut out = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: ptr::null_mut(),
+        };
         // SAFETY: all pointers reference live buffers for the duration of the call.
         let ok = unsafe {
-            CryptUnprotectData(&input, ptr::null_mut(), &entropy, ptr::null(), ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+            CryptUnprotectData(
+                &input,
+                ptr::null_mut(),
+                &entropy,
+                ptr::null(),
+                ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
         };
         if ok == 0 {
             return Err(VaultError::Unprotect(unsafe { GetLastError() }));
@@ -101,7 +128,10 @@ pub struct Vault {
 impl std::fmt::Debug for Vault {
     // Never print secret values.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Vault").field("path", &self.path).field("keys", &self.entries.keys().collect::<Vec<_>>()).finish()
+        f.debug_struct("Vault")
+            .field("path", &self.path)
+            .field("keys", &self.entries.keys().collect::<Vec<_>>())
+            .finish()
     }
 }
 
@@ -133,7 +163,11 @@ impl Vault {
         self.entries.contains_key(key)
     }
 
-    pub fn set(&mut self, key: impl Into<String>, secret: impl Into<String>) -> Result<(), VaultError> {
+    pub fn set(
+        &mut self,
+        key: impl Into<String>,
+        secret: impl Into<String>,
+    ) -> Result<(), VaultError> {
         self.entries.insert(key.into(), secret.into());
         self.persist()
     }
@@ -163,7 +197,9 @@ mod tests {
     use super::*;
 
     fn temp_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("mtp-vault-{}-{}", std::process::id(), name)).join("vault.bin")
+        std::env::temp_dir()
+            .join(format!("mtp-vault-{}-{}", std::process::id(), name))
+            .join("vault.bin")
     }
 
     #[test]
@@ -191,7 +227,10 @@ mod tests {
             v.set("gaana.session", "sess-xyz").unwrap();
         }
         let raw = fs::read(&path).unwrap();
-        assert!(!raw.windows(7).any(|w| w == b"tok-abc"), "plaintext leaked to disk");
+        assert!(
+            !raw.windows(7).any(|w| w == b"tok-abc"),
+            "plaintext leaked to disk"
+        );
 
         let mut v = Vault::open(&path).unwrap();
         assert_eq!(v.get("spotify.refresh_token"), Some("tok-abc"));

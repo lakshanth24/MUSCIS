@@ -1,0 +1,202 @@
+import { Theme } from "theme.slint";
+import { TrackRow, PlatformStatus } from "types.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { Topbar } from "components/topbar.slint";
+import { TrackList } from "components/track_list.slint";
+import { PlayerBar } from "components/player_bar.slint";
+import { QueueDrawer } from "components/queue_drawer.slint";
+import { SettingsModal } from "components/settings_modal.slint";
+
+export { TrackRow, PlatformStatus }
+
+export component AppWindow inherits Window {
+    title: "Mono — Lossless Player";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 1000px;
+    min-height: 620px;
+    background: Theme.bg-primary;
+    default-font-family: Theme.font-latin;
+    forward-focus: keys;
+
+    in property <[TrackRow]> tracks;
+    in property <[TrackRow]> queue;
+    in property <[PlatformStatus]> platforms;
+    in property <[string]> playlists;
+    in property <[string]> quality-labels;
+    in property <string> library-subheading;
+
+    in property <bool> has-track;
+    in property <TrackRow> now-playing;
+    in property <bool> playing;
+    in property <bool> liked;
+    in-out property <float> position;
+    in property <string> elapsed: "0:00";
+    in property <string> total: "0:00";
+    in property <int> shuffle-mode;
+    in property <bool> smart-available;
+    in property <int> repeat-mode;
+    in-out property <float> volume: 0.8;
+    in property <bool> muted;
+    in property <string> audio-badge;
+
+    in-out property <string> search-text;
+    in-out property <bool> tamil-filter;
+    in-out property <string> active-nav: "library";
+    in-out property <bool> show-settings;
+    in-out property <bool> show-queue;
+
+    in-out property <bool> exclusive-mode;
+    in-out property <bool> monochrome-covers: true;
+    in-out property <int> quality-index;
+    in-out property <float> crossfade;
+
+    callback play-track(int);
+    callback toggle-play;
+    callback next;
+    callback prev;
+    callback cycle-shuffle;
+    callback cycle-repeat;
+    callback toggle-like;
+    callback toggle-mute;
+    callback seek(float);
+    callback volume-changed(float);
+    callback search-changed(string);
+    callback settings-changed;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.modifiers.control && (event.text == "f" || event.text == "F")) {
+                topbar.focus-search();
+                return accept;
+            }
+            if (event.modifiers.control && event.text == Key.RightArrow) {
+                root.next();
+                return accept;
+            }
+            if (event.modifiers.control && event.text == Key.LeftArrow) {
+                root.prev();
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "s" || event.text == "S")) {
+                root.cycle-shuffle();
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "e" || event.text == "E")) {
+                root.show-settings = true;
+                return accept;
+            }
+            if (event.text == " ") {
+                root.toggle-play();
+                return accept;
+            }
+            if (event.text == "m" || event.text == "M") {
+                root.toggle-mute();
+                return accept;
+            }
+            if (event.text == Key.Escape && root.show-settings) {
+                root.show-settings = false;
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                Sidebar {
+                    width: 248px;
+                    platforms: root.platforms;
+                    playlists: root.playlists;
+                    active-nav <=> root.active-nav;
+                    open-settings => { root.show-settings = true; }
+                }
+
+                Rectangle {
+                    width: 1px;
+                    background: Theme.border-subtle;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+
+                    topbar := Topbar {
+                        search-text <=> root.search-text;
+                        tamil-filter <=> root.tamil-filter;
+                        search-edited(text) => { root.search-changed(text); }
+                        tamil-filter-toggled => { root.search-changed(root.search-text); }
+                        open-settings => { root.show-settings = true; }
+                        escape-pressed => { keys.focus(); }
+                    }
+
+                    TrackList {
+                        vertical-stretch: 1;
+                        heading: root.tamil-filter ? "தமிழ் · Tamil Library" : "Local Library";
+                        subheading: root.library-subheading;
+                        tracks: root.tracks;
+                        current-id: root.has-track ? root.now-playing.id : -1;
+                        playing: root.playing;
+                        monochrome-covers: root.monochrome-covers;
+                        play-track(id) => {
+                            root.play-track(id);
+                            keys.focus();
+                        }
+                    }
+                }
+
+                if root.show-queue: QueueDrawer {
+                    queue: root.queue;
+                    smart-active: root.shuffle-mode == 2;
+                    close => { root.show-queue = false; }
+                }
+            }
+
+            PlayerBar {
+                has-track: root.has-track;
+                track: root.now-playing;
+                playing: root.playing;
+                liked: root.liked;
+                position <=> root.position;
+                elapsed: root.elapsed;
+                total: root.total;
+                shuffle-mode: root.shuffle-mode;
+                smart-available: root.smart-available;
+                repeat-mode: root.repeat-mode;
+                volume <=> root.volume;
+                muted: root.muted;
+                audio-badge: root.audio-badge;
+                monochrome-covers: root.monochrome-covers;
+                queue-open: root.show-queue;
+                toggle-play => { root.toggle-play(); }
+                next => { root.next(); }
+                prev => { root.prev(); }
+                cycle-shuffle => { root.cycle-shuffle(); }
+                cycle-repeat => { root.cycle-repeat(); }
+                toggle-like => { root.toggle-like(); }
+                toggle-mute => { root.toggle-mute(); }
+                seek(v) => { root.seek(v); }
+                volume-changed(v) => { root.volume-changed(v); }
+                open-eq => { root.show-settings = true; }
+                open-quality => { root.show-settings = true; }
+                toggle-queue => { root.show-queue = !root.show-queue; }
+            }
+        }
+    }
+
+    if root.show-settings: SettingsModal {
+        width: root.width;
+        height: root.height;
+        exclusive-mode <=> root.exclusive-mode;
+        monochrome-covers <=> root.monochrome-covers;
+        quality-index <=> root.quality-index;
+        quality-labels: root.quality-labels;
+        crossfade <=> root.crossfade;
+        platforms: root.platforms;
+        changed => { root.settings-changed(); }
+        close => {
+            root.show-settings = false;
+            keys.focus();
+        }
+    }
+}

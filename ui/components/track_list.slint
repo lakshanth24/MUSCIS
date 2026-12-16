@@ -1,0 +1,235 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icon } from "icons.slint";
+import { Badge, CoverArt } from "widgets.slint";
+import { TrackRow } from "../types.slint";
+
+component HeaderCell inherits Text {
+    font-size: Theme.font-xs;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    color: Theme.text-secondary;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component TrackItem inherits Rectangle {
+    in property <TrackRow> track;
+    in property <int> index;
+    in property <bool> current;
+    in property <bool> playing;
+    in property <bool> monochrome-covers;
+    callback activated;
+
+    height: 56px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.bg-hover : root.current ? #0D0D0D : transparent;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 16px;
+        spacing: 14px;
+
+        Rectangle {
+            width: 28px;
+
+            if !root.current: Text {
+                text: root.index + 1;
+                font-size: Theme.font-md;
+                color: Theme.text-secondary;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+            }
+
+            if root.current: Icon {
+                x: parent.width - self.width;
+                y: (parent.height - self.height) / 2;
+                width: 14px;
+                height: 14px;
+                name: root.playing ? "volume" : "pause";
+                color: Theme.text-primary;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            CoverArt {
+                width: 40px;
+                height: 40px;
+                title: "♪";
+                monochrome: root.monochrome-covers;
+                hovered: ta.has-hover;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 3;
+            min-width: 140px;
+            alignment: center;
+            spacing: 2px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                Text {
+                    text: root.track.title;
+                    font-size: Theme.font-md;
+                    font-weight: 600;
+                    color: root.current ? Theme.text-primary : #EEEEEE;
+                    overflow: elide;
+                }
+
+                if root.track.is-tamil: VerticalLayout {
+                    alignment: center;
+
+                    Badge { text: "TA"; }
+                }
+            }
+
+            Text {
+                text: root.track.artist;
+                font-size: Theme.font-sm;
+                color: Theme.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 2;
+            min-width: 80px;
+            text: root.track.album;
+            font-size: Theme.font-sm;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            width: 80px;
+            alignment: center;
+
+            HorizontalLayout {
+                alignment: start;
+
+                Badge { text: root.track.source; }
+            }
+        }
+
+        VerticalLayout {
+            width: 104px;
+            alignment: center;
+
+            HorizontalLayout {
+                alignment: start;
+
+                Badge {
+                    text: root.track.quality;
+                    inverted: root.track.lossless;
+                }
+            }
+        }
+
+        Text {
+            width: 48px;
+            text: root.track.duration;
+            font-size: Theme.font-sm;
+            color: Theme.text-secondary;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        double-clicked => { root.activated(); }
+    }
+}
+
+export component TrackList inherits Rectangle {
+    in property <string> heading;
+    in property <string> subheading;
+    in property <[TrackRow]> tracks;
+    in property <int> current-id: -1;
+    in property <bool> playing;
+    in property <bool> monochrome-covers;
+    callback play-track(int);
+
+    background: Theme.bg-primary;
+
+    VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+
+        VerticalLayout {
+            padding-top: 8px;
+            padding-bottom: 20px;
+            spacing: 6px;
+
+            Text {
+                text: root.heading;
+                font-size: Theme.font-xl;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: root.subheading;
+                font-size: Theme.font-sm;
+                color: Theme.text-secondary;
+            }
+        }
+
+        HorizontalLayout {
+            height: 32px;
+            padding-left: 12px;
+            padding-right: 16px;
+            spacing: 14px;
+
+            HeaderCell { width: 28px; text: "#"; horizontal-alignment: right; }
+            Rectangle { width: 40px; }
+            HeaderCell { horizontal-stretch: 3; min-width: 140px; text: "TITLE"; }
+            HeaderCell { horizontal-stretch: 2; min-width: 80px; text: "ALBUM"; }
+            HeaderCell { width: 80px; text: "SOURCE"; }
+            HeaderCell { width: 104px; text: "QUALITY"; }
+            HeaderCell { width: 48px; text: "TIME"; horizontal-alignment: right; }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-subtle;
+        }
+
+        Rectangle { height: 8px; }
+
+        Rectangle {
+            vertical-stretch: 1;
+
+            if root.tracks.length == 0: Text {
+                text: "No tracks match your search.";
+                font-size: Theme.font-md;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            ListView {
+                visible: root.tracks.length > 0;
+                width: parent.width;
+                height: parent.height;
+
+                for t[i] in root.tracks: TrackItem {
+                    track: t;
+                    index: i;
+                    current: t.id == root.current-id;
+                    playing: root.playing;
+                    monochrome-covers: root.monochrome-covers;
+                    activated => { root.play-track(t.id); }
+                }
+            }
+        }
+    }
+}

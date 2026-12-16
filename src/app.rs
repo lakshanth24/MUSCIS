@@ -1,0 +1,269 @@
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::time::Duration;
+
+use slint::{Model, SharedString, Timer, TimerMode, VecModel};
+
+use crate::config::{AppConfig, RepeatMode, ShuffleMode};
+use crate::library::{format_time, Track};
+use crate::{AppWindow, TrackRow};
+
+const TICK: Duration = Duration::from_millis(250);
+const QUEUE_PREVIEW: usize = 12;
+
+pub struct State {
+    pub library: Vec<Track>,
+    pub visible: Vec<usize>,
+    pub current: Option<usize>,
+    pub playing: bool,
+    pub position_s: f32,
+    pub liked: HashSet<i32>,
+    pub history: Vec<usize>,
+    pub config: AppConfig,
+    pub rng: u64,
+}
+
+impl State {
+    pub fn track(&self) -> Option<&Track> {
+        self.current.map(|i| &self.library[i])
+    }
+
+    pub fn smart_available(&self) -> bool {
+        self.track().is_some_and(|t| t.is_tamil)
+    }
+
+    pub fn next_random(&mut self, bound: usize) -> usize {
+        // xorshift64*: good enough for shuffle order, no extra dependency.
+        self.rng ^= self.rng >> 12;
+        self.rng ^= self.rng << 25;
+        self.rng ^= self.rng >> 27;
+        (self.rng.wrapping_mul(0x2545_F491_4F6C_DD1D) % bound as u64) as usize
+    }
+
+    pub fn candidates(&self) -> Vec<usize> {
+        let pool: Vec<usize> = if self.visible.is_empty() { (0..self.library.len()).collect() } else { self.visible.clone() };
+        match self.config.shuffle {
+            ShuffleMode::TamilSmart => pool.into_iter().filter(|&i| self.library[i].is_tamil).collect(),
+            _ => pool,
+        }
+    }
+
+    /// Picks the next track index. Smart Shuffle currently samples Tamil-only
+    /// candidates uniformly; the weighted mood/era/BPM scorer replaces this in Phase 4.
+    pub fn pick_next(&mut self, wrap: bool) -> Option<usize> {
+        let pool = self.candidates();
+        if pool.is_empty() {
+            return None;
+        }
+        match self.config.shuffle {
+            ShuffleMode::Off => {
+                let pos = self.current.and_then(|c| pool.iter().position(|&i| i == c));
+                match pos {
+                    Some(p) if p + 1 < pool.len() => Some(pool[p + 1]),
+                    Some(_) if wrap => Some(pool[0]),
+                    Some(_) => None,
+                    None => Some(pool[0]),
+                }
+            }
+            ShuffleMode::Standard | ShuffleMode::TamilSmart => {
+                let recent: HashSet<usize> = self.history.iter().rev().take(pool.len().saturating_sub(1).min(25)).copied().collect();
+                let fresh: Vec<usize> = pool.iter().copied().filter(|i| Some(*i) != self.current && !recent.contains(i)).collect();
+                let choices = if fresh.is_empty() { pool } else { fresh };
+                let k = self.next_random(choices.len());
+                Some(choices[k])
+            }
+        }
+    }
+
+    pub fn pick_prev(&self) -> Option<usize> {
+        let pool = self.candidates();
+        let pos = self.current.and_then(|c| pool.iter().position(|&i| i == c))?;
+        if pos > 0 {
+            Some(pool[pos - 1])
+        } else {
+            pool.last().copied()
+        }
+    }
+
+    pub fn upcoming(&self) -> Vec<usize> {
+        let pool = self.candidates();
+        let start = self.current.and_then(|c| pool.iter().position(|&i| i == c)).map_or(0, |p| p + 1);
+        pool.iter().cycle().skip(start).take(QUEUE_PREVIEW.min(pool.len().saturating_sub(1))).copied().collect()
+    }
+}
+
+pub fn to_row(t: &Track) -> TrackRow {
+    TrackRow {
+        id: t.id,
+        title: t.title.into(),
+        artist: t.artist.into(),
+        album: t.album.into(),
+        source: t.source.into(),
+        quality: t.quality_short().into(),
+        lossless: t.lossless(),
+        duration: format_time(t.duration_s).into(),
+        is_tamil: t.is_tamil,
+    }
+}
+
+pub fn shuffle_to_int(m: ShuffleMode) -> i32 {
+    match m {
+        ShuffleMode::Off => 0,
+        ShuffleMode::Standard => 1,
+        ShuffleMode::TamilSmart => 2,
+    }
+}
+
+pub fn repeat_to_int(m: RepeatMode) -> i32 {
+    match m {
+        RepeatMode::Off => 0,
+        RepeatMode::All => 1,
+        RepeatMode::One => 2,
+    }
+}
+
+pub struct App {
+    pub ui: slint::Weak<AppWindow>,
+    pub state: RefCell<State>,
+    pub tracks_model: Rc<VecModel<TrackRow>>,
+    pub queue_model: Rc<VecModel<TrackRow>>,
+    pub timer: Timer,
+}
+
+impl App {
+    pub fn ui(&self) -> Option<AppWindow> {
+        self.ui.upgrade()
+    }
+
+    pub fn refilter(&self) {
+        let Some(ui) = self.ui() else { return };
+        let query = ui.get_search_text().trim().to_lowercase();
+        let tamil_only = ui.get_tamil_filter();
+        let mut s = self.state.borrow_mut();
+        s.visible = (0..s.library.len())
+            .filter(|&i| {
+                let t = &s.library[i];
+                (!tamil_only || t.is_tamil) && t.matches(&query)
+            })
+            .collect();
+        let rows: Vec<TrackRow> = s.visible.iter().map(|&i| to_row(&s.library[i])).collect();
+        let tamil = s.visible.iter().filter(|&&i| s.library[i].is_tamil).count();
+        let lossless = s.visible.iter().filter(|&&i| s.library[i].lossless()).count();
+        drop(s);
+        self.tracks_model.set_vec(rows);
+        ui.set_library_subheading(SharedString::from(format!(
+            "{} tracks · {} Tamil · {} lossless · demo catalogue (local scanner arrives in Phase 2)",
+            self.tracks_model.row_count(),
+            tamil,
+            lossless
+        )));
+        self.sync_queue();
+    }
+
+    pub fn sync_queue(&self) {
+        let s = self.state.borrow();
+        let rows: Vec<TrackRow> = s.upcoming().into_iter().map(|i| to_row(&s.library[i])).collect();
+        drop(s);
+        self.queue_model.set_vec(rows);
+    }
+
+    pub fn sync_player(&self) {
+        let Some(ui) = self.ui() else { return };
+        let s = self.state.borrow();
+        match s.track() {
+            Some(t) => {
+                ui.set_has_track(true);
+                ui.set_now_playing(to_row(t));
+                ui.set_total(format_time(t.duration_s).into());
+                ui.set_elapsed(format_time(s.position_s as u32).into());
+                ui.set_position((s.position_s / t.duration_s.max(1) as f32).clamp(0.0, 1.0));
+                ui.set_audio_badge(t.audio_badge(s.config.exclusive_mode).into());
+                ui.set_liked(s.liked.contains(&t.id));
+            }
+            None => {
+                ui.set_has_track(false);
+                ui.set_position(0.0);
+            }
+        }
+        ui.set_playing(s.playing);
+        ui.set_smart_available(s.smart_available());
+        ui.set_shuffle_mode(shuffle_to_int(s.config.shuffle));
+        ui.set_repeat_mode(repeat_to_int(s.config.repeat));
+        ui.set_muted(s.config.muted);
+    }
+
+    pub fn set_playing(self: &Rc<Self>, playing: bool) {
+        self.state.borrow_mut().playing = playing;
+        if playing {
+            let weak = Rc::downgrade(self);
+            self.timer.start(TimerMode::Repeated, TICK, move || {
+                if let Some(app) = weak.upgrade() {
+                    app.tick();
+                }
+            });
+        } else {
+            self.timer.stop();
+        }
+    }
+
+    pub fn play_index(self: &Rc<Self>, index: usize) {
+        {
+            let mut s = self.state.borrow_mut();
+            if let Some(prev) = s.current {
+                s.history.push(prev);
+                if s.history.len() > 200 {
+                    s.history.remove(0);
+                }
+            }
+            s.current = Some(index);
+            s.position_s = 0.0;
+            // Smart Shuffle is gated to Tamil seeds; fall back to Standard otherwise.
+            if s.config.shuffle == ShuffleMode::TamilSmart && !s.library[index].is_tamil {
+                s.config.shuffle = ShuffleMode::Standard;
+            }
+        }
+        self.set_playing(true);
+        self.sync_player();
+        self.sync_queue();
+    }
+
+    pub fn tick(self: &Rc<Self>) {
+        let finished = {
+            let mut s = self.state.borrow_mut();
+            let Some(dur) = s.track().map(|t| t.duration_s as f32) else { return };
+            s.position_s += TICK.as_secs_f32();
+            s.position_s >= dur
+        };
+        if finished {
+            self.on_track_end();
+        } else {
+            self.sync_player();
+        }
+    }
+
+    pub fn on_track_end(self: &Rc<Self>) {
+        let repeat = self.state.borrow().config.repeat;
+        if repeat == RepeatMode::One {
+            self.state.borrow_mut().position_s = 0.0;
+            self.sync_player();
+            return;
+        }
+        let next = self.state.borrow_mut().pick_next(repeat == RepeatMode::All);
+        match next {
+            Some(i) => self.play_index(i),
+            None => {
+                self.state.borrow_mut().position_s = 0.0;
+                self.set_playing(false);
+                self.sync_player();
+            }
+        }
+    }
+
+    pub fn save_config(&self) {
+        let cfg = self.state.borrow().config.clone();
+        if let Err(e) = cfg.save_to(&AppConfig::default_path()) {
+            eprintln!("failed to save config: {e}");
+        }
+    }
+}

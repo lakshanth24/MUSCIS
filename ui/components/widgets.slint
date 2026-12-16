@@ -1,0 +1,154 @@
+import { Theme } from "../theme.slint";
+
+export component MonoSlider inherits Rectangle {
+    in-out property <float> value; // 0.0 ..= 1.0
+    callback changed(float);
+
+    height: 16px;
+    min-width: 40px;
+
+    Rectangle {
+        y: (root.height - self.height) / 2;
+        height: 4px;
+        width: root.width;
+        border-radius: 2px;
+        background: Theme.text-muted;
+
+        Rectangle {
+            x: 0;
+            width: parent.width * root.value;
+            height: parent.height;
+            border-radius: 2px;
+            background: ta.has-hover || ta.pressed ? Theme.text-primary : #BBBBBB;
+        }
+    }
+
+    Rectangle {
+        visible: ta.has-hover || ta.pressed;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: Theme.accent-fill;
+        x: root.width * root.value - self.width / 2;
+        y: (root.height - self.height) / 2;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.value = max(0.0, min(1.0, self.mouse-x / root.width));
+                root.changed(root.value);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.value = max(0.0, min(1.0, self.mouse-x / root.width));
+                root.changed(root.value);
+            }
+        }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> inverted;
+
+    height: 18px;
+    width: label.preferred-width + 12px;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.inverted ? Theme.accent-fill : Theme.text-muted;
+    background: root.inverted ? Theme.accent-fill : transparent;
+
+    label := Text {
+        text: root.text;
+        font-size: Theme.font-xs;
+        font-weight: 600;
+        color: root.inverted ? Theme.accent-fg : Theme.text-secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    height: 30px;
+    width: label.preferred-width + 28px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent-fill : Theme.border-subtle;
+    background: root.active ? Theme.accent-fill : ta.has-hover && root.enabled ? Theme.bg-hover : transparent;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    label := Text {
+        text: root.text;
+        font-size: Theme.font-sm;
+        font-weight: 600;
+        color: root.active ? Theme.accent-fg : Theme.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.checked ? Theme.accent-fill : Theme.text-muted;
+
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        y: 3px;
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        background: root.checked ? Theme.accent-fg : Theme.text-primary;
+        animate x { duration: 120ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component CoverArt inherits Rectangle {
+    in property <string> title;
+    in property <bool> monochrome: true;
+    in property <bool> hovered;
+
+    border-radius: Theme.radius-sm;
+    clip: true;
+    background: root.monochrome && !root.hovered
+        ? @linear-gradient(135deg, #2A2A2A 0%, #0E0E0E 100%)
+        : @linear-gradient(135deg, #3A3A3A 0%, #151515 100%);
+
+    Text {
+        text: root.title == "" ? "♪" : root.title;
+        font-size: root.height * 0.42;
+        font-weight: 700;
+        color: Theme.text-secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

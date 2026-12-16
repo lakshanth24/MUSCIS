@@ -1,0 +1,176 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icons.slint";
+import { PlatformStatus } from "../types.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active;
+    callback clicked;
+
+    height: 38px;
+    border-radius: 6px;
+    background: root.active ? Theme.bg-hover : ta.has-hover ? #101010 : transparent;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        alignment: start;
+
+        Icon {
+            name: root.icon;
+            width: 18px;
+            height: 18px;
+            color: root.active || ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+        }
+
+        Text {
+            text: root.label;
+            font-size: Theme.font-md;
+            font-weight: root.active ? 700 : 500;
+            color: root.active || ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SectionLabel inherits Text {
+    font-size: Theme.font-xs;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    color: Theme.text-muted;
+}
+
+export component Sidebar inherits Rectangle {
+    in property <[PlatformStatus]> platforms;
+    in-out property <string> active-nav: "library";
+    in property <[string]> playlists;
+    callback open-settings;
+
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 4px;
+
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-bottom: 18px;
+            spacing: 10px;
+            alignment: start;
+
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                background: Theme.accent-fill;
+
+                Icon {
+                    x: 4px;
+                    y: 4px;
+                    width: 14px;
+                    height: 14px;
+                    name: "star";
+                    color: Theme.accent-fg;
+                }
+            }
+
+            Text {
+                text: "MONO";
+                font-size: Theme.font-lg;
+                font-weight: 800;
+                letter-spacing: 3px;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+        }
+
+        NavItem {
+            label: "Home";
+            icon: "home";
+            active: root.active-nav == "home";
+            clicked => { root.active-nav = "home"; }
+        }
+
+        NavItem {
+            label: "Search";
+            icon: "search";
+            active: root.active-nav == "search";
+            clicked => { root.active-nav = "search"; }
+        }
+
+        NavItem {
+            label: "Local Library";
+            icon: "folder";
+            active: root.active-nav == "library";
+            clicked => { root.active-nav = "library"; }
+        }
+
+        NavItem {
+            label: "Liked Songs";
+            icon: "liked";
+            active: root.active-nav == "liked";
+            clicked => { root.active-nav = "liked"; }
+        }
+
+        Rectangle { height: 18px; }
+
+        SectionLabel { text: "PLAYLISTS"; }
+
+        Rectangle { height: 4px; }
+
+        for name in root.playlists: NavItem {
+            label: name;
+            icon: "library";
+            active: root.active-nav == "pl:" + name;
+            clicked => { root.active-nav = "pl:" + name; }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        SectionLabel { text: "CONNECTED PLATFORMS"; }
+
+        Rectangle { height: 6px; }
+
+        for p in root.platforms: Rectangle {
+            height: 28px;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                spacing: 10px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 3.5px;
+                        background: p.connected ? Theme.text-primary : transparent;
+                        border-width: 1px;
+                        border-color: p.connected ? Theme.text-primary : Theme.text-muted;
+                    }
+                }
+
+                Text {
+                    text: p.name;
+                    font-size: Theme.font-sm;
+                    color: p.connected ? Theme.text-primary : Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+            }
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.open-settings(); }
+            }
+        }
+    }
+}

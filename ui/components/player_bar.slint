@@ -1,0 +1,363 @@
+import { Theme } from "../theme.slint";
+import { Icon, IconButton } from "icons.slint";
+import { MonoSlider, CoverArt } from "widgets.slint";
+import { TrackRow } from "../types.slint";
+
+// shuffle-mode: 0 = Off, 1 = Standard, 2 = Tamil Smart Shuffle
+// repeat-mode: 0 = Off, 1 = All, 2 = One
+export component PlayerBar inherits Rectangle {
+    in property <bool> has-track;
+    in property <TrackRow> track;
+    in property <bool> playing;
+    in property <bool> liked;
+    in-out property <float> position;
+    in property <string> elapsed: "0:00";
+    in property <string> total: "0:00";
+    in property <int> shuffle-mode;
+    in property <bool> smart-available;
+    in property <int> repeat-mode;
+    in-out property <float> volume: 0.8;
+    in property <bool> muted;
+    in property <string> audio-badge;
+    in property <bool> monochrome-covers;
+    in property <bool> queue-open;
+
+    callback toggle-play;
+    callback next;
+    callback prev;
+    callback cycle-shuffle;
+    callback cycle-repeat;
+    callback toggle-like;
+    callback toggle-mute;
+    callback seek(float);
+    callback volume-changed(float);
+    callback open-eq;
+    callback open-quality;
+    callback toggle-queue;
+
+    height: 92px;
+    background: Theme.bg-surface;
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+
+        // Left: now playing
+        HorizontalLayout {
+            width: 250px;
+            spacing: 12px;
+            alignment: start;
+
+            VerticalLayout {
+                alignment: center;
+
+                cover-ta := TouchArea {
+                    width: 56px;
+                    height: 56px;
+
+                    CoverArt {
+                        width: parent.width;
+                        height: parent.height;
+                        title: root.has-track ? "♪" : "";
+                        monochrome: root.monochrome-covers;
+                        hovered: cover-ta.has-hover;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                max-width: 190px;
+
+                Text {
+                    text: root.has-track ? root.track.title : "Nothing playing";
+                    font-size: Theme.font-md;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.has-track ? root.track.artist : "Double-click a track to start";
+                    font-size: Theme.font-sm;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+
+                    Rectangle {
+                        visible: root.has-track;
+                        height: 18px;
+                        width: badge-text.preferred-width + 14px;
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        background: badge-ta.has-hover ? Theme.bg-hover : transparent;
+
+                        badge-text := Text {
+                            text: root.audio-badge;
+                            font-size: 10px;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        badge-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-quality(); }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                IconButton {
+                    icon: root.liked ? "heart-filled" : "heart";
+                    active: root.liked;
+                    enabled: root.has-track;
+                    icon-size: 16px;
+                    clicked => { root.toggle-like(); }
+                }
+            }
+        }
+
+        // Center: transport
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 320px;
+            alignment: center;
+            spacing: 6px;
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 14px;
+
+                // Shuffle control: icon button + Smart pill
+                shuffle-area := Rectangle {
+                    width: root.shuffle-mode == 2 ? 74px : 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: root.shuffle-mode == 2 ? Theme.accent-fill : shuffle-ta.has-hover ? Theme.bg-hover : transparent;
+
+                    if root.shuffle-mode != 2: Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 18px;
+                        height: 18px;
+                        name: "shuffle";
+                        color: root.shuffle-mode == 1 || shuffle-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                    }
+
+                    if root.shuffle-mode == 1: Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - 4px;
+                        width: 4px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.text-primary;
+                    }
+
+                    if root.shuffle-mode == 2: HorizontalLayout {
+                        alignment: center;
+                        spacing: 5px;
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Icon {
+                                width: 11px;
+                                height: 11px;
+                                name: "star";
+                                color: Theme.accent-fg;
+                            }
+                        }
+
+                        Text {
+                            text: "SMART";
+                            font-size: Theme.font-xs;
+                            font-weight: 800;
+                            letter-spacing: 1px;
+                            color: Theme.accent-fg;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    shuffle-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cycle-shuffle(); }
+                    }
+                }
+
+                IconButton {
+                    icon: "prev";
+                    enabled: root.has-track;
+                    clicked => { root.prev(); }
+                }
+
+                play-btn := Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
+                    background: Theme.accent-fill;
+                    opacity: root.has-track ? (play-ta.pressed ? 0.8 : 1.0) : 0.5;
+
+                    Icon {
+                        x: (parent.width - self.width) / 2 + (root.playing ? 0px : 1px);
+                        y: (parent.height - self.height) / 2;
+                        width: 16px;
+                        height: 16px;
+                        name: root.playing ? "pause" : "play";
+                        color: Theme.accent-fg;
+                    }
+
+                    play-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-play(); }
+                    }
+                }
+
+                IconButton {
+                    icon: "next";
+                    enabled: root.has-track;
+                    clicked => { root.next(); }
+                }
+
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+
+                    IconButton {
+                        icon: "repeat";
+                        active: root.repeat-mode > 0;
+                        clicked => { root.cycle-repeat(); }
+                    }
+
+                    if root.repeat-mode == 2: Text {
+                        x: parent.width - 10px;
+                        y: 2px;
+                        text: "1";
+                        font-size: 9px;
+                        font-weight: 800;
+                        color: Theme.text-primary;
+                    }
+
+                    if root.repeat-mode > 0: Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - 4px;
+                        width: 4px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.text-primary;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    width: 40px;
+                    text: root.elapsed;
+                    font-size: 11px;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                MonoSlider {
+                    horizontal-stretch: 1;
+                    value <=> root.position;
+                    changed(v) => { root.seek(v); }
+                }
+
+                Text {
+                    width: 40px;
+                    text: root.total;
+                    font-size: 11px;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Right: badge, quality, EQ, queue, volume
+        HorizontalLayout {
+            width: 250px;
+            spacing: 6px;
+            alignment: end;
+
+            VerticalLayout {
+                alignment: center;
+
+                IconButton {
+                    icon: "eq";
+                    icon-size: 16px;
+                    clicked => { root.open-eq(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                IconButton {
+                    icon: "queue";
+                    icon-size: 16px;
+                    active: root.queue-open;
+                    clicked => { root.toggle-queue(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                IconButton {
+                    icon: root.muted || root.volume == 0 ? "mute" : "volume";
+                    icon-size: 16px;
+                    clicked => { root.toggle-mute(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                MonoSlider {
+                    width: 80px;
+                    value <=> root.volume;
+                    changed(v) => { root.volume-changed(v); }
+                }
+            }
+        }
+    }
+
+    // Smart Shuffle gating tooltip
+    if shuffle-ta.has-hover && !root.smart-available: Rectangle {
+        x: (root.width - self.width) / 2 - 92px;
+        y: -self.height - 6px;
+        width: tip.preferred-width + 24px;
+        height: 30px;
+        border-radius: 6px;
+        background: Theme.bg-hover;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+
+        tip := Text {
+            text: "Smart Shuffle is tailored for Tamil tracks — Standard Shuffle active";
+            font-size: Theme.font-sm;
+            color: Theme.text-primary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
